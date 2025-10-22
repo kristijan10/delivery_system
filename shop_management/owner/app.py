@@ -182,7 +182,7 @@ def update_products():
             category_obj = Category.query.filter_by(name=cat_name).first()
             if not category_obj:
                 category_obj = Category(name=cat_name)
-                db.session.add(category_obj)  # ⚠️ dodajemo odmah novu kategoriju u sesiju
+                db.session.add(category_obj)  # dodaj u sesiju
             product.categories.append(category_obj)
 
         products_to_add.append(product)
