@@ -212,11 +212,10 @@ def product_statistics():
 
         for item in p.order_items:
             order_status = item.order.status
-            if order_status == "DELIVERED":
+            if order_status == "COMPLETE":
                 sold += item.quantity
-            elif order_status in ["CREATED", "WAITING", "IN_TRANSIT"]:
+            elif order_status in ["CREATED", "PENDING"]:
                 waiting += item.quantity
-            # Ostale statuse zanemarujemo
 
         # Uključujemo samo proizvode koji imaju makar jednu prodaju ili čekaju isporuku
         if sold > 0 or waiting > 0:
@@ -240,8 +239,8 @@ def category_statistics():
     category_count = {}
 
     # 2️⃣ Сви достављени производи
-    delivered_orders = Order.query.filter_by(status="DELIVERED").all()
-    for order in delivered_orders:
+    complete_orders = Order.query.filter_by(status="COMPLETE").all()
+    for order in complete_orders:
         for item in order.items:
             for cat in item.product.categories:
                 category_count[cat.name] = category_count.get(cat.name, 0) + item.quantity
