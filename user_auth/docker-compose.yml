@@ -1,0 +1,31 @@
+version: '3.9'
+
+services:
+  db:
+    image: mysql:8
+    container_name: system1-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: delivery_db
+      MYSQL_USER: flaskuser
+      MYSQL_PASSWORD: flaskpass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  system1:
+    build: .
+    container_name: system1-api
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: mysql+pymysql://flaskuser:flaskpass@db:3306/delivery_db
+    ports:
+      - "5001:5001"
+    command: >
+      sh -c "sleep 5 && python app.py"
+
+volumes:
+  mysql_data:

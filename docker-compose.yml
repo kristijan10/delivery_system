@@ -1,0 +1,101 @@
+version: '3.8'
+
+services:
+  # --------- System1 MySQL ---------
+  system1-db:
+    image: mysql:8
+    container_name: system1-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: delivery_db
+      MYSQL_USER: flaskuser
+      MYSQL_PASSWORD: flaskpass
+    ports:
+      - "3306:3306"
+    volumes:
+      - system1_mysql_data:/var/lib/mysql
+
+  # --------- System1 API ---------
+  system1-api:
+    build: ./user_auth
+    container_name: system1-api
+    depends_on:
+      - system1-db
+    environment:
+      DATABASE_URL: mysql+pymysql://flaskuser:flaskpass@system1-db:3306/delivery_db
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./user_auth:/app
+    command: sh -c "sleep 10 && python app.py"
+
+  # --------- System2 MySQL (delivery_db_shop) ---------
+  system2-db:
+    image: mysql:8
+    container_name: system2-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: delivery_db_shop
+      MYSQL_USER: flaskuser
+      MYSQL_PASSWORD: flaskpass
+    ports:
+      - "3307:3307"
+    volumes:
+      - system2_mysql_data:/var/lib/mysql
+
+  # --------- System2 Owner API ---------
+  owner-api:
+    build: ./shop_management/owner
+    container_name: system2-owner-api
+    depends_on:
+      - system1-api
+      - system2-db
+    environment:
+      MYSQL_HOST: system2-db
+      MYSQL_USER: flaskuser
+      MYSQL_PASSWORD: flaskpass
+      MYSQL_DATABASE: delivery_db_shop
+    ports:
+      - "5002:5002"
+    volumes:
+      - ./shop_management:/owner:/app
+    command: sh -c "sleep 10 && python app.py"
+
+  # --------- Future Services (Customer & Courier) ---------
+  customer-api:
+     build: ./shop_management/customer
+     container_name: system2-customer-api
+     depends_on:
+       - system1-api
+       - system2-db
+     environment:
+       MYSQL_HOST: system2-db
+       MYSQL_USER: flaskuser
+       MYSQL_PASSWORD: flaskpass
+       MYSQL_DATABASE: delivery_db_shop
+     ports:
+       - "5003:5003"
+     volumes:
+       - ./shop_management:/customer:/app
+     command: sh -c "sleep 10 && python app.py"
+
+  # courier-api:
+  #   build: ./shop_management/courier
+  #   container_name: courier-api
+  #   depends_on:
+  #     - system1-api
+  #     - system2-db
+  #   environment:
+  #     MYSQL_HOST: system2-db
+  #     MYSQL_USER: flaskuser
+  #     MYSQL_PASSWORD: flaskpass
+  #     MYSQL_DATABASE: delivery_db_shop
+  #   ports:
+  #     - "5004:5004"
+  #   command: sh -c "sleep 5 && python app.py"
+
+volumes:
+  system1_mysql_data:
+  system2_mysql_data:
