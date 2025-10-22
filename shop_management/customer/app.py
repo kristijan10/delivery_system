@@ -54,8 +54,7 @@ class Order(db.Model):
     )
     total_price = db.Column(db.Float, nullable=False)
 
-    # Umesto FK — samo ID polje (jer user tabela nije u ovoj bazi)
-    customer_id = db.Column(db.Integer, nullable=False)
+    customer_email = db.Column(db.String(255), nullable=False)
     courier_id = db.Column(db.Integer, nullable=True)
 
     timestamp = db.Column(db.DateTime, nullable=False, default=db.func.now())
@@ -194,7 +193,11 @@ def create_order():
     if error_response:
         return error_response, status_code
 
-    customer_id = abs(hash(user.get("sub"))) % (10**8)
+    # Uzimamo email korisnika iz tokena
+    customer_email = user.get("email")
+    if not customer_email:
+        return jsonify({"message": "Invalid token: missing email"}), 400
+
     data = request.get_json()
     if not data or 'requests' not in data:
         return jsonify({"message": "Field requests is missing."}), 400
@@ -234,7 +237,7 @@ def create_order():
         total_price += float(product.price) * quantity
 
     order = Order(
-        customer_id=customer_id,
+        customer_email=customer_email,
         status="CREATED",
         timestamp=datetime.utcnow(),
         total_price=round(total_price, 2)
@@ -250,16 +253,17 @@ def create_order():
     return jsonify({"id": order.id}), 200
 
 
+
 @app.route('/status', methods=['GET'])
 def order_status():
     user, error_response, status_code = require_token(required_role="customer")
     if error_response:
         return error_response, status_code
 
-    customer_id = abs(hash(user.get("sub"))) % (10**8)
+    customer_email = user.get("email")
 
     # Dohvati sve narudžbine za korisnika, sortirano po vremenu kreiranja
-    orders = Order.query.filter_by(customer_id=customer_id).order_by(Order.timestamp.asc()).all()
+    orders = Order.query.filter_by(customer_email=customer_email).order_by(Order.timestamp.asc()).all()
 
     orders_result = []
 
@@ -298,18 +302,18 @@ def order_status():
     return jsonify({"orders": orders_result}), 200
 
 @app.route('/delivered', methods=['POST'])
-def mark_delivered():
-    # 1️⃣ Ауторизација курира
-    user, error_response, status_code = require_token(required_role="courier")
-    if error_response:
-        return error_response, status_code
+def delivered():
+    # 1️⃣ Autentifikacija kurira
+    user, err, code = require_token("customer")
+    if err:
+        return err, code
 
-    # 2️⃣ Провера тела захтева
+    # 2️⃣ Parsiranje tela zahteva
     data = request.get_json()
     if not data or 'id' not in data:
         return jsonify({"message": "Missing order id."}), 400
 
-    # 3️⃣ Валидација order_id
+    # 3️⃣ Validacija ID-a
     try:
         order_id = int(data['id'])
         if order_id <= 0:
@@ -317,122 +321,30 @@ def mark_delivered():
     except (ValueError, TypeError):
         return jsonify({"message": "Invalid order id."}), 400
 
-    # 4️⃣ Провера постојања наруџбине и статуса
-    order = Order.query.get(order_id)
-    if not order or order.status != "IN_TRANSIT":
+    # 4️⃣ Dohvati narudžbinu
+    order = db.session.get(Order, order_id)
+    if not order:
         return jsonify({"message": "Invalid order id."}), 400
 
-    # 5️⃣ Обележавање као достављено
-    order.status = "DELIVERED"
-    db.session.commit()
+    # 5️⃣ Logika statusa
+    if order.status == "CREATED":
+        # Nije još isporučena — tek preuzeta
+        return jsonify({"message": "Delivery not complete."}), 400
 
-    return "", 200
-
-
-def debug_test18():
-    # Simulacija korisnika iz test18
-    user = {
-        "sub": "jane@gmail.com",
-        "roles": ["customer"]
-    }
-    customer_id = abs(hash(user.get("sub"))) % (10**8)
-
-    # Podaci narudžbine iz test18
-    test_requests = [
-        {"id": 1, "quantity": 2},  # Product0
-        {"id": 2, "quantity": 3},  # Product1
-    ]
-
-    print(f"[DEBUG] Customer ID: {customer_id}")
-    products_to_add = []
-    total_price = Decimal("0.00")
-
-    for i, req in enumerate(test_requests):
-        print(f"[DEBUG] Processing request {i}: {req}")
-
-        product = db.session.get(Product, int(req["id"]))
-        if not product:
-            print(f"[DEBUG] Product with id {req['id']} not found!")
-            return jsonify({"error": f"Invalid product id {req['id']}"}), 400
-
-        quantity = int(req["quantity"])
-        price = Decimal(product.price)
-        products_to_add.append((product, quantity))
-        total_price += price * quantity
-
-        print(f"[DEBUG] Added product: {product.name}, quantity: {quantity}, unit price: {price}")
-
-    # Kreiranje narudžbine
-    order = Order(
-        customer_id=customer_id,
-        status="CREATED",
-        timestamp=datetime.utcnow(),
-        total_price=float(total_price.quantize(Decimal("0.01")))
-    )
-    db.session.add(order)
-    db.session.commit()  # da bismo dobili ID narudžbine
-
-    # Dodavanje stavki
-    for product, quantity in products_to_add:
-        order_item = OrderItem(order=order, product=product, quantity=quantity)
-        db.session.add(order_item)
-        print(f"[DEBUG] OrderItem added: product={product.name}, quantity={quantity}")
-
-    db.session.commit()
-
-    # Priprema odgovora kao u /status
-    orders_result = []
-    products_list = []
-    for product, quantity in products_to_add:
-        categories_list = sorted([c.name for c in product.categories])
-        products_list.append({
-            # "id": int(product.id),
-            "name": product.name,
-            "price": float(product.price),
-            "quantity": quantity,
-            "categories": categories_list
-        })
-
-    orders_result.append({
-        "products": products_list,
-        "price": float(total_price.quantize(Decimal("0.01"))),
-        "status": "CREATED",
-        "timestamp": order.timestamp.strftime("%Y-%m-%d %H:%M:%S")
-    })
-
-    print(f"[DEBUG] Final order JSON: {orders_result}")
-
-    return jsonify({"orders": orders_result}), 200
-
-def init_products():
-    existing = db.session.query(Product).count()
-    if existing > 0:
-        return  # već inicijalizovano
-
-    products = [
-        Product(id=1, name="Product0", price=27.34),
-        Product(id=2, name="Product1", price=41.44),
-    ]
-    db.session.add_all(products)
-    db.session.commit()
-
-    # Dodaj kategorije
-    cat0 = Category.query.filter_by(name="Category0").first()
-    if not cat0:
-        cat0 = Category(name="Category0")
-        db.session.add(cat0)
+    if order.status == "PENDING":
+        # Uspešno isporučena
+        order.status = "COMPLETE"
         db.session.commit()
+        return "", 200
 
-    # Poveži proizvode sa kategorijama
-    products[0].categories.append(cat0)
-    products[1].categories.append(cat0)
-    db.session.commit()
+    if order.status == "COMPLETE":
+        # Već završena narudžbina
+        return jsonify({"message": "Invalid order id."}), 400
+
+    # Fallback
+    return jsonify({"message": "Invalid order id."}), 400
 
 # ----------------- START -----------------
 if __name__ == '__main__':
     init_db()
-    # with app.app_context():
-    #     db.create_all()
-    #     init_products()
-    #     debug_test18()
     app.run(host='0.0.0.0', port=5003)

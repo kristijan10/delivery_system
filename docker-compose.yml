@@ -81,20 +81,20 @@ services:
        - ./shop_management:/customer:/app
      command: sh -c "sleep 10 && python app.py"
 
-  # courier-api:
-  #   build: ./shop_management/courier
-  #   container_name: courier-api
-  #   depends_on:
-  #     - system1-api
-  #     - system2-db
-  #   environment:
-  #     MYSQL_HOST: system2-db
-  #     MYSQL_USER: flaskuser
-  #     MYSQL_PASSWORD: flaskpass
-  #     MYSQL_DATABASE: delivery_db_shop
-  #   ports:
-  #     - "5004:5004"
-  #   command: sh -c "sleep 5 && python app.py"
+  courier-api:
+     build: ./shop_management/courier
+     container_name: system2-courier-api
+     depends_on:
+       - system1-api
+       - system2-db
+     environment:
+       MYSQL_HOST: system2-db
+       MYSQL_USER: flaskuser
+       MYSQL_PASSWORD: flaskpass
+       MYSQL_DATABASE: delivery_db_shop
+     ports:
+       - "5004:5004"
+     command: sh -c "sleep 10 && python app.py"
 
 volumes:
   system1_mysql_data:
