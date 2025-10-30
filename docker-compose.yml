@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # --------- System1 MySQL ---------
   system1-db:
@@ -60,8 +58,8 @@ services:
     ports:
       - "5002:5002"
     volumes:
-      - ./shop_management:/owner:/app
-    command: sh -c "sleep 10 && python app.py"
+      - ./shop_management:/app
+    command: sh -c "sleep 10 && python -m owner.app"
 
   customer-api:
      build: ./shop_management/customer
@@ -77,8 +75,8 @@ services:
      ports:
        - "5003:5003"
      volumes:
-       - ./shop_management:/customer:/app
-     command: sh -c "sleep 10 && python app.py"
+       - ./shop_management:/app
+     command: sh -c "sleep 10 && python -m customer.app"
 
   courier-api:
      build: ./shop_management/courier
@@ -93,7 +91,9 @@ services:
        MYSQL_DATABASE: delivery_db_shop
      ports:
        - "5004:5004"
-     command: sh -c "sleep 10 && python app.py"
+     volumes:
+       - ./shop_management:/app
+     command: sh -c "sleep 10 && python -m courier.app"
 
   odbrana-api:
     build: ./shop_management/odbrana
@@ -108,7 +108,9 @@ services:
       MYSQL_DATABASE: delivery_db_shop
     ports:
       - "5005:5005"
-    command: sh -c "sleep 10 && python app.py"
+    volumes:
+      - ./shop_management:/app
+    command: sh -c "sleep 10 && python -m odbrana.app"
 
 volumes:
   system1_mysql_data:

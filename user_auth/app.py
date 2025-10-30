@@ -1,47 +1,15 @@
-import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, request, jsonify
-from flask_sqlalchemy import SQLAlchemy
+from flask import request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 import jwt
 
-# ==============================
-# Config
-# "mysql+pymysql://root:123@localhost:3306/delivery_db"
-# ==============================
-class Config:
-    SQLALCHEMY_DATABASE_URI = os.getenv(
-        "DATABASE_URL",
-        "mysql+pymysql://flaskuser:flaskpass@db:3306/delivery_db"
-    )
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
+from db import app, db
+from init_db import User, init_db
 
 SECRET_KEY = "JWT_SECRET_DEV_KEY"
 
-# ==============================
-# App, DB i Migrate
-# ==============================
-app = Flask(__name__)
-app.config.from_object(Config)
-
-db = SQLAlchemy(app)
-
-# ==============================
-# Models
-# ==============================
-class User(db.Model):
-    __tablename__ = "user"
-    id = db.Column(db.Integer, primary_key=True)
-    email = db.Column(db.String(255), unique=True, nullable=False)
-    password = db.Column(db.String(255), nullable=False)
-    first_name = db.Column(db.String(100))
-    last_name = db.Column(db.String(100))
-    role = db.Column(
-        db.Enum('customer', 'owner', 'courier', name='user_roles'),
-        nullable=False
-    )
 
 # ==============================
 # Helper functions
@@ -49,6 +17,7 @@ class User(db.Model):
 def is_valid_email(email):
     pattern = r'^[\w\.-]+@[\w\.-]+\.\w{2,}$'
     return re.match(pattern, email) is not None
+
 
 # ==============================
 # Routes
@@ -85,6 +54,7 @@ def register_user():
     db.session.commit()
     return "", 200
 
+
 @app.route("/login", methods=["POST"])
 def login():
     data = request.get_json()
@@ -115,6 +85,7 @@ def login():
     token = jwt.encode(payload, SECRET_KEY, algorithm="HS256")
     return jsonify({"accessToken": token}), 200
 
+
 @app.route("/delete", methods=["POST"])
 def delete_user():
     auth_header = request.headers.get("Authorization")
@@ -140,27 +111,6 @@ def delete_user():
     except jwt.InvalidTokenError:
         return jsonify({"message": "Invalid token."}), 400
 
-# ==============================
-# DB Initialization
-# ==============================
-def init_db():
-    with app.app_context():
-        db.create_all()
-
-        existing_owner = User.query.filter_by(email="onlymoney@gmail.com").first()
-        if not existing_owner:
-            print("Adding initial owner: Scrooge McDuck")
-            owner = User(
-                first_name="Scrooge",
-                last_name="McDuck",
-                email="onlymoney@gmail.com",
-                password=generate_password_hash("evenmoremoney", method='pbkdf2:sha256'),
-                role="owner"
-            )
-            db.session.add(owner)
-            db.session.commit()
-        else:
-            print("Owner already exists")
 
 # ==============================
 # Main

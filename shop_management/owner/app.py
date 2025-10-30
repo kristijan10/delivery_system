@@ -1,102 +1,14 @@
-import os
-from datetime import datetime
-from decimal import Decimal
 import jwt
-import pymysql
-from flask import Flask, request, jsonify
-from flask_sqlalchemy import SQLAlchemy
-import csv
-import io
-import requests
-from sqlalchemy import Numeric
+from flask import request, jsonify
 
-app = Flask(__name__)
+from db import create_app, db, Product, Category, Order, init_db, SECRET_KEY
 
-# MySQL konfiguracija preko env varijabli
-DB_USER = os.getenv('MYSQL_USER', 'flaskuser')
-DB_PASSWORD = os.getenv('MYSQL_PASSWORD', 'flaskpass')
-DB_HOST = os.getenv('MYSQL_HOST', 'localhost')
-DB_NAME = os.getenv('MYSQL_DATABASE', 'delivery_db_shop')
-SECRET_KEY = os.getenv("SECRET_KEY", "JWT_SECRET_DEV_KEY")
+app = create_app()
+db.init_app(app)
 
-AUTH_SERVICE_URL = "http://system1-api:5001"
-
-# SQLAlchemy konfiguracija sa pymysql
-app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}"
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-db = SQLAlchemy(app)
-
-# ----------------- MODELI -----------------
-# Veza m:n između proizvoda i kategorija
-product_category = db.Table('product_category',
-    db.Column('product_id', db.Integer, db.ForeignKey('product.id'), primary_key=True),
-    db.Column('category_id', db.Integer, db.ForeignKey('category.id'), primary_key=True)
-)
-
-class Category(db.Model):
-    __tablename__ = 'category'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(255), unique=True, nullable=False)
-    products = db.relationship('Product', secondary=product_category, back_populates='categories')
-
-class Product(db.Model):
-    __tablename__ = 'product'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(255), unique=True, nullable=False)
-    price = db.Column(db.Numeric(10, 2), nullable=False)
-    categories = db.relationship('Category', secondary=product_category, back_populates='products')
-    order_items = db.relationship('OrderItem', backref='product', lazy=True)
-
-class Order(db.Model):
-    __tablename__ = "order"
-    id = db.Column(db.Integer, primary_key=True)
-    status = db.Column(
-        db.Enum("CREATED", "PENDING", "COMPLETE", name="order_status"),
-        nullable=False,
-        default="CREATED",
-    )
-    total_price = db.Column(db.Float, nullable=False)
-
-    # Umesto FK — samo ID polje (jer user tabela nije u ovoj bazi)
-    customer_email = db.Column(db.String(255), nullable=False)
-    courier_id = db.Column(db.Integer, nullable=True)
-
-    timestamp = db.Column(db.DateTime, nullable=False, default=db.func.now())
-
-    # Relacije koje ostaju unutar system2 baze
-    items = db.relationship("OrderItem", backref="order", lazy=True)
-
-class OrderItem(db.Model):
-    __tablename__ = 'order_item'
-    id = db.Column(db.Integer, primary_key=True)
-    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False)
-    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
-    quantity = db.Column(db.Integer, nullable=False)
-
-# ----------------- INICIJALIZACIJA BAZE -----------------
-def init_db():
-    """Kreira bazu ako ne postoji i sve tabele u SQLAlchemy"""
-    # 1. Kreiranje baze preko pymysql (bez specificirane baze)
-    conn = pymysql.connect(
-        host=DB_HOST,
-        user=DB_USER,
-        password=DB_PASSWORD,
-        charset='utf8mb4',
-        cursorclass=pymysql.cursors.DictCursor
-    )
-    conn.autocommit(True)
-    with conn.cursor() as cursor:
-        cursor.execute(f"CREATE DATABASE IF NOT EXISTS {DB_NAME}")
-    conn.close()
-
-    # 2. Kreiranje tabela u kontekstu Flask aplikacije
-    with app.app_context():
-        db.create_all()
-        print("Baza i tabele su kreirane ili postoje.")
 
 # ----------------- POMOĆNE FUNKCIJE -----------------
 def verify_token(token):
-    """Proverava validnost JWT tokena i vraća payload ili None."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
         print(payload)
@@ -106,8 +18,8 @@ def verify_token(token):
     except jwt.InvalidTokenError:
         return None
 
+
 def require_token(required_role):
-    """Proverava da li postoji Authorization header i validan token."""
     auth_header = request.headers.get("Authorization")
     if not auth_header:
         return None, jsonify({"msg": "Missing Authorization Header"}), 401
@@ -130,14 +42,6 @@ def require_token(required_role):
 
     return user, None, None
 
-@app.before_request
-def log_request_info():
-    print("----- NEW REQUEST -----")
-    print("Method:", request.method)
-    print("URL:", request.url)
-    print("Headers:", dict(request.headers))
-    print("Body:", request.get_data(as_text=True))
-    print("------------------------")
 
 # ----------------- ENDPOINTI -----------------
 @app.route('/update', methods=['POST'])
@@ -182,12 +86,11 @@ def update_products():
             category_obj = Category.query.filter_by(name=cat_name).first()
             if not category_obj:
                 category_obj = Category(name=cat_name)
-                db.session.add(category_obj)  # dodaj u sesiju
+                db.session.add(category_obj)
             product.categories.append(category_obj)
 
         products_to_add.append(product)
 
-    # Dodajemo sve proizvode u sesiju i commitujemo
     for p in products_to_add:
         db.session.add(p)
     db.session.commit()
@@ -198,7 +101,6 @@ def update_products():
 # ----------------- STATISTIKA PROIZVODA -----------------
 @app.route('/product_statistics', methods=['GET'])
 def product_statistics():
-    # 1️⃣ Ауторизација власника
     user, error_response, status_code = require_token(required_role="owner")
     if error_response:
         return error_response, status_code
@@ -231,14 +133,12 @@ def product_statistics():
 # ----------------- STATISTIKA KATEGORIJA -----------------
 @app.route('/category_statistics', methods=['GET'])
 def category_statistics():
-    # 1️⃣ Ауторизација власника
     user, error_response, status_code = require_token(required_role="owner")
     if error_response:
         return error_response, status_code
 
     category_count = {}
 
-    # 2️⃣ Сви достављени производи
     complete_orders = Order.query.filter_by(status="COMPLETE").all()
     for order in complete_orders:
         for item in order.items:
@@ -262,7 +162,8 @@ def category_statistics():
 
     return jsonify({"statistics": statistics}), 200
 
+
 # ----------------- START -----------------
 if __name__ == '__main__':
-    init_db()
+    init_db(app)
     app.run(host='0.0.0.0', port=5002)
