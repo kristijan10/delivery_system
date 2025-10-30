@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
-from flask_migrate import Migrate
 from werkzeug.security import generate_password_hash, check_password_hash
 import jwt
 
@@ -28,7 +27,6 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 db = SQLAlchemy(app)
-migrate = Migrate(app, db)
 
 # ==============================
 # Models
@@ -169,5 +167,4 @@ def init_db():
 # ==============================
 if __name__ == "__main__":
     init_db()
-    print("Database initialized successfully!")
     app.run(host="0.0.0.0", port=5001)

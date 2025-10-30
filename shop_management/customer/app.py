@@ -17,8 +17,6 @@ DB_HOST = os.getenv('MYSQL_HOST', 'localhost')
 DB_NAME = os.getenv('MYSQL_DATABASE', 'delivery_db_shop')
 SECRET_KEY = os.getenv("SECRET_KEY", "JWT_SECRET_DEV_KEY")
 
-AUTH_SERVICE_URL = "http://system1-api:5001"
-
 # SQLAlchemy konfiguracija sa pymysql
 app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}"
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -53,13 +51,9 @@ class Order(db.Model):
         default="CREATED",
     )
     total_price = db.Column(db.Float, nullable=False)
-
     customer_email = db.Column(db.String(255), nullable=False)
     courier_id = db.Column(db.Integer, nullable=True)
-
     timestamp = db.Column(db.DateTime, nullable=False, default=db.func.now())
-
-    # Relacije koje ostaju unutar system2 baze
     items = db.relationship("OrderItem", backref="order", lazy=True)
 
 class OrderItem(db.Model):

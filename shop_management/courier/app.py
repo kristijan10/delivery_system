@@ -47,14 +47,9 @@ class Order(db.Model):
         default="CREATED",
     )
     total_price = db.Column(db.Float, nullable=False)
-
-    # Umesto FK — samo ID polje (jer user tabela nije u ovoj bazi)
     customer_email = db.Column(db.String(255), nullable=False)
     courier_id = db.Column(db.Integer, nullable=True)
-
     timestamp = db.Column(db.DateTime, nullable=False, default=db.func.now())
-
-    # Relacije koje ostaju unutar system2 baze
     items = db.relationship("OrderItem", backref="order", lazy=True)
 
 class OrderItem(db.Model):

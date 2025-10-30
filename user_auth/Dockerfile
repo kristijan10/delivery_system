@@ -8,7 +8,7 @@ WORKDIR /app
 COPY . /app
 
 # Instaliramo dependencies
-RUN pip install --no-cache-dir flask flask_sqlalchemy flask_migrate pymysql werkzeug pyjwt cryptography
+RUN pip install --no-cache-dir flask flask_sqlalchemy pymysql werkzeug pyjwt cryptography
 
 # Expose port 5000
 EXPOSE 5001
